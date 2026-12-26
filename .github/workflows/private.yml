@@ -1,4 +1,4 @@
-name: Private M2 validation
+name: Sealed M2 validation
 'on':
   workflow_dispatch:
 permissions:
@@ -10,7 +10,7 @@ defaults:
 
 jobs:
   bionic:
-    if: github.repository_id == '1512246055' && github.event.repository.private == true && github.actor_id == '146098469' && github.ref == 'refs/heads/validation'
+    if: github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 195
     steps:
@@ -79,12 +79,51 @@ jobs:
             cat "$RUNNER_TEMP/probes.log" >&2 || true
             exit 1
           }
+      - name: Seal checked package for local validation
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/recipient.pem" <<'CERT'
+          -----BEGIN CERTIFICATE-----
+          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
+          ZRikJeOK+jGIaYG63Q==
+          -----END CERTIFICATE-----
+          CERT
+          pkg=out/hermes-for-termux_1.0.8-1_aarch64.deb
+          test "$(sha256sum "$pkg" | cut -d' ' -f1)" = "$(jq -er .sha256.deb out/receipt.json)"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$pkg" -out out/validation.cms "$RUNNER_TEMP/recipient.pem"
+          test -s out/validation.cms
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: success() && github.repository_id == '1512246055' && github.event.repository.private == true && github.actor_id == '146098469' && github.ref == 'refs/heads/validation'
+        if: success() && github.repository_id == '1512246055' && github.event.repository.private == false && github.actor_id == '146098469' && github.ref == 'refs/heads/validation'
         with:
-          name: m2-private-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: m2-sealed-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             out/receipt.json
-            out/hermes-for-termux_1.0.8-1_aarch64.deb
+            out/validation.cms
           if-no-files-found: error
           retention-days: 1
